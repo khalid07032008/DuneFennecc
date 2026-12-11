@@ -793,7 +793,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       <div class="view-header">
         <p class="eyebrow"><span class="signal" aria-hidden="true"></span> WAITLIST ENTRY</p>
         <h1 id="wallet-title" tabindex="-1">Drop your wallet</h1>
-        <p>Wallet registration is unavailable in this standalone version.</p>
+        <p>Submit your wallet to secure your waitlist spot.</p>
       </div>
       <div class="wallet-panel">
         <div class="wallet-details">
@@ -804,9 +804,19 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
           </div>
           <div id="wallet-complete" hidden>
             <span class="wallet-symbol" aria-hidden="true">✓</span>
-            <h2>Quests complete</h2>
-            <p>Your quest progress is saved in this browser.</p>
-            <a class="button outline" href="#overview" data-route="">Back to overview</a>
+            <div id="wallet-form-wrap">
+              <h2>Quests complete</h2>
+              <p>Drop your wallet address to join the waitlist.</p>
+              <form class="input-form" id="wallet-form" novalidate>
+                <div class="field-row"><input id="wallet-address" name="wallet" type="text" maxlength="100" placeholder="0x… or Solana address" autocomplete="off" autocapitalize="off" spellcheck="false" required><button class="button primary" id="wallet-submit" type="submit">Submit wallet</button></div>
+              </form>
+              <p class="notice" id="wallet-notice" role="status" hidden></p>
+            </div>
+            <div id="wallet-done" hidden>
+              <h2>You're on the waitlist</h2>
+              <p id="wallet-done-text">Your wallet has been registered.</p>
+              <a class="button outline" href="#overview" data-route="">Back to overview</a>
+            </div>
           </div>
         </div>
         <img class="wallet-art" data-art="3" alt="Sun Trickster, an orange fennec in turquoise goggles and a gold sun crown" width="1024" height="1024">
@@ -1127,6 +1137,50 @@ document.addEventListener('submit', (event) => {
   if (!action) return;
   event.preventDefault();
   advance(action, Object.fromEntries(new FormData(event.target)));
+});
+
+/* ---- Wallet -> Google Sheets (Apps Script) ---- */
+const WALLET_ENDPOINT = 'https://script.google.com/macros/s/AKfycbzDQkxpMjEeZgroNKAf7KC7xSPUmvyGFNXDvB-xpWe0B419a4Ieb1_C19_AL1Y5i-hzMg/exec'; // https://script.google.com/macros/s/.../exec
+const walletKey = 'dune-fennec:wallet';
+
+function validWallet_(v) {
+  return /^0x[a-fA-F0-9]{40}$/.test(v) || /^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(v);
+}
+
+function showWalletDone_(wallet) {
+  get('wallet-form-wrap').hidden = true;
+  get('wallet-done').hidden = false;
+  get('wallet-done-text').textContent = 'Registered: ' + wallet.slice(0, 6) + '…' + wallet.slice(-4);
+}
+
+try {
+  const savedWallet = localStorage.getItem(walletKey);
+  if (savedWallet) showWalletDone_(savedWallet);
+} catch {}
+
+get('wallet-form').addEventListener('submit', async (event) => {
+  event.preventDefault();
+  const note = get('wallet-notice');
+  const btn = get('wallet-submit');
+  const wallet = get('wallet-address').value.trim();
+  const show = (msg, err) => { note.hidden = !msg; note.dataset.error = String(!!err); note.textContent = msg; };
+  if (!validWallet_(wallet)) return show('Enter a valid wallet address (0x… or Solana).', true);
+  if (state.step < 4 || !state.username) return show('Complete the four quests first.', true);
+  btn.disabled = true; show('Submitting…');
+  try {
+    await fetch(WALLET_ENDPOINT, {
+      method: 'POST',
+      mode: 'no-cors',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify({ username: state.username, wallet })
+    });
+    try { localStorage.setItem(walletKey, wallet); } catch {}
+    show('');
+    showWalletDone_(wallet);
+  } catch (e) {
+    show('Could not submit. Please try again.', true);
+    btn.disabled = false;
+  }
 });
 get('skip-content').addEventListener('click', event => {
   event.preventDefault();
